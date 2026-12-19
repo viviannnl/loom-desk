@@ -68,3 +68,7 @@ Settings, as environment variables: `PORT` (default 8421) and `LOOM_ROOT`
 | `server.mjs` | The local read-only helper |
 | `sim.html` | The simulated demo, no helper needed |
 | `tokens.css` | Colour, spacing and type values both pages use |
+
+## Licence
+
+MIT. See `LICENSE`.
