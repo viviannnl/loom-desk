@@ -11,7 +11,8 @@ const fs = require('node:fs');
 const TERMINALS = ['Terminal', 'iTerm2', 'Ghostty', 'Warp', 'kitty', 'Alacritty', 'WezTerm', 'Hyper'];
 const COLORS = [['Magenta', 320], ['Orchid', 300], ['Blue', 255], ['Sky', 230], ['Teal', 195], ['Mint', 170], ['Green', 150], ['Lime', 125], ['Amber', 75], ['Orange', 50], ['Coral', 30], ['Rose', 5]];
 let win, tray, helper, lastReport = null, sleeping = false, color = 'Magenta';
-let lastWindows = [], where = new Map(), locateInfo = {};   // where: session id -> { win, tab, selected }
+let lastWindows = [], where = new Map(), locateInfo = {};
+const misses = new Map();   // where: session id -> { win, tab, selected }
 
 /* ---- which session is in which Terminal tab ----
    ~/.claude/sessions/<pid>.json says which process runs which session; ps says which terminal
@@ -22,23 +23,28 @@ async function locate() {
   const [tabsOut, psOut] = await Promise.all([run('osascript', ['-l', 'JavaScript', path.join(__dirname, 'tabs.jxa.js')]), run('ps', ['-Ao', 'pid=,tty='])]);
   let t; try { t = JSON.parse(tabsOut); } catch { locateInfo = { error: 'no answer from Terminal' }; return; }
   const ttyOf = new Map(psOut.trim().split('\n').map(l => l.trim().split(/\s+/)).filter(a => a[1] && a[1] !== '??').map(a => [a[0], '/dev/' + a[1]]));
-  const spot = new Map();   // tty -> place on screen
-  for (const term of t.term) {
-    const k = key(term.name); if (!k) continue;
-    for (const w of t.wins) {
-      const rect = { x: w.pos[0], y: w.pos[1], w: w.size[0], h: w.size[1] };
-      const tab = w.tabs.find(b => { const bk = key(b.title); return bk === k || bk.endsWith(k) || k.endsWith(bk); });
-      if (tab) { spot.set(term.tty, { win: rect, tab: { x: tab.pos[0], y: tab.pos[1], w: tab.size[0], h: tab.size[1] }, selected: tab.sel }); break; }
-      if (!w.tabs.length && (key(w.title) === k || key(w.title).endsWith(k))) { spot.set(term.tty, { win: rect, tab: null, selected: true }); break; }
-    }
-  }
-  const next = new Map(), dir = path.join(os.homedir(), '.claude', 'sessions');
+  // session files: which process runs which session, and what the session is called
+  const procs = [], dir = path.join(os.homedir(), '.claude', 'sessions');
   let files = []; try { files = fs.readdirSync(dir).filter(f => /^\d+\.json$/.test(f)); } catch {}
   for (const f of files) {
-    try { const o = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), s = spot.get(ttyOf.get(String(o.pid))); if (s && o.sessionId) next.set(o.sessionId, s); } catch {}
+    try { const o = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), tty = ttyOf.get(String(o.pid)); if (tty && o.sessionId) procs.push({ id: o.sessionId, tty, name: key(o.name) }); } catch {}
   }
+  const tabs = t.wins.flatMap(w => { const rect = { x: w.pos[0], y: w.pos[1], w: w.size[0], h: w.size[1] };
+    return w.tabs.length ? w.tabs.map(b => ({ k: key(b.title), win: rect, tab: { x: b.pos[0], y: b.pos[1], w: b.size[0], h: b.size[1] }, selected: b.sel }))
+                         : [{ k: key(w.title), win: rect, tab: null, selected: true }]; });
+  const next = new Map();
+  for (const p of procs) {
+    // first by the tab's full title as Terminal reports it for that device, then by the session's name
+    const term = t.term.find(x => x.tty === p.tty), k = term ? key(term.name) : '';
+    let hit = k && tabs.filter(b => b.k === k || b.k.endsWith(k) || k.endsWith(b.k));
+    if (!hit || hit.length !== 1) { const byName = p.name ? tabs.filter(b => b.k.includes(p.name)) : []; if (byName.length === 1) hit = byName; }
+    if (hit && hit.length >= 1) next.set(p.id, hit[0]);
+    else if (where.has(p.id) && (misses.get(p.id) || 0) < 3) { next.set(p.id, where.get(p.id)); misses.set(p.id, (misses.get(p.id) || 0) + 1); continue; }   // keep the last known place for a few rounds
+    misses.delete(p.id);
+  }
+  if (next.size < where.size) console.error(`locate: ${next.size} of ${procs.length} sessions placed (${tabs.length} tabs seen)`);
   where = next;
-  locateInfo = { tabs: t.term.length, placed: spot.size, sessions: next.size, axError: t.axError, termError: t.termError };
+  locateInfo = { tabs: tabs.length, running: procs.length, sessions: next.size, axError: t.axError, termError: t.termError };
 }
 function touchPoint(id) {
   const s = where.get(id); if (!s) return null;

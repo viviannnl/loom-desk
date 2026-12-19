@@ -5,7 +5,7 @@
   "description": "Loom as a desktop pet: sits on your terminal window.",
   "main": "main.cjs",
   "scripts": {
-    "build-helper": "swiftc -O winpos.swift -o bin/winpos",
+    "build-helper": "mkdir -p bin && swiftc -O winpos.swift -o bin/winpos",
     "start": "npm run build-helper && electron ."
   },
   "devDependencies": { "electron": "^33.0.0" }
