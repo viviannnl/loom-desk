@@ -34,6 +34,40 @@ same creature tending a made-up render farm, with no helper needed.
   it gets dizzy. Pause and it sleeps. Click a panel and it pokes where you clicked.
 - Twelve colours, light and dark.
 
+## Loom as a desktop pet (macOS)
+
+![Loom lying on a window edge](docs/pet.png)
+
+Loom can also live on your desktop. It lies on the top edge of your frontmost
+Terminal window, and when one of your sessions does something it reaches a
+tentacle to that session: into the window if its tab is showing, or to its tab
+in the tab bar if it is in the background.
+
+```
+cd pet
+npm install
+npm start
+```
+
+Start it from Terminal. A "Loom" item appears in the menu bar with Sleep,
+Colour and Quit. You can grab Loom, drag it, and shake it dizzy; everything
+else on screen clicks through as normal.
+
+What the pet needs and reads:
+
+- macOS with the Xcode command line tools (it compiles a 40-line Swift helper
+  that reports window positions; that part needs no permission).
+- The built-in Terminal app. Tab positions come from the accessibility
+  interface, so Terminal needs Accessibility permission (System Settings >
+  Privacy & Security). Without it Loom still sits on the window but cannot find
+  the tabs.
+- `~/.claude/sessions/<pid>.json`, to learn which process runs which session,
+  and `ps`, to learn which terminal device each process is on. Read-only.
+
+Pet limits: main display only; other terminal apps are recognised as places to
+sit but their tabs are not located; tab positions refresh every 2.5 seconds; it
+redraws the whole screen layer and uses a noticeable share of one CPU core.
+
 ## What the helper does, and does not do
 
 `server.mjs` reads the session records Claude Code keeps under
@@ -68,6 +102,8 @@ Settings, as environment variables: `PORT` (default 8421) and `LOOM_ROOT`
 | `server.mjs` | The local read-only helper |
 | `sim.html` | The simulated demo, no helper needed |
 | `tokens.css` | Colour, spacing and type values both pages use |
+| `watch.mjs` | Reads the session records; shared by the helper and the pet |
+| `pet/` | The desktop pet: Electron shell, Swift window helper, tab locator |
 
 ## Licence
 

@@ -1,0 +1,12 @@
+{
+  "name": "loom-pet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Loom as a desktop pet: sits on your terminal window.",
+  "main": "main.cjs",
+  "scripts": {
+    "build-helper": "swiftc -O winpos.swift -o bin/winpos",
+    "start": "npm run build-helper && electron ."
+  },
+  "devDependencies": { "electron": "^33.0.0" }
+}
