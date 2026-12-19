@@ -16,15 +16,18 @@
     --accent-600: oklch(0.78 0.085 355);
     --accent-700: oklch(0.56 0.110 355);   /* label background: white text stays readable */
   }
-  .fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #stage { position: fixed; left: 0; top: 0; pointer-events: none; will-change: transform; }
+  .fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #status { display: none; }
 </style>
 </head>
 <body>
 <div id="status"></div>
+<div id="stage">
 <canvas class="fx" id="fx"></canvas>
 <canvas class="fx" id="fur"></canvas>
 <canvas class="fx" id="top"></canvas>
+</div>
 <script>
 'use strict';
 /* The creature code below is the same as in ../index.html; only place() and the hit test differ. */
@@ -48,10 +51,44 @@ function readColors() {
   const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   C.rgb = [C.a3, C.a5, C.a6, C.a7].flatMap(v => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map(x => x / 255); });
 }
+/* CPU: the canvases cover only the part of the screen Loom uses: a small box while it
+   rests, and a box round the tentacle while one is out. The box moves with a CSS
+   transform; the canvases are only reallocated when the box has to grow or shrink. */
+const SMALL = { w: 460, h: 340 };
+let OX = 0, OY = 0, BW = 0, BH = 0, reaching = false;
+const stage = document.getElementById('stage');
+function sizeBox(w, h) {
+  w = Math.min(W, Math.ceil(w)); h = Math.min(H, Math.ceil(h));
+  if (w === BW && h === BH) return;
+  BW = w; BH = h; stage.style.width = BW + 'px'; stage.style.height = BH + 'px';
+  for (const c of [cv, cvT, cvG]) { c.width = BW * DPR; c.height = BH * DPR; }
+  gl && gl.viewport(0, 0, cvG.width, cvG.height);
+}
+function fitBox() {
+  const out = tents.filter(k => !k.idle && k.state !== 'off');
+  let x0 = body.x - SMALL.w / 2, y0 = body.y - SMALL.h * .45, x1 = x0 + SMALL.w, y1 = y0 + SMALL.h;
+  for (const k of out) {
+    if (!k.bb) continue;
+    const g = k.state === 'grow' ? k.bb[4] * .08 : 0;            /* room for the next frame's growth */
+    x0 = Math.min(x0, k.bb[0] - 110 - g); x1 = Math.max(x1, k.bb[2] + 110 + g);   /* 110: half a label */
+    y0 = Math.min(y0, k.bb[1] - 50 - g);  y1 = Math.max(y1, k.bb[3] + 30 + g);
+  }
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(W, x1); y1 = Math.min(H, y1);
+  if (!out.length) {
+    reaching = false; sizeBox(SMALL.w, SMALL.h);
+    OX = Math.round(Math.max(0, Math.min(W - BW, body.x - BW / 2))); OY = Math.round(Math.max(0, Math.min(H - BH, body.y - BH * .45)));
+  } else if (!reaching || x0 < OX || y0 < OY || x1 > OX + BW || y1 > OY + BH) {
+    reaching = true;
+    const pad = 140;                                               /* grow in jumps, not every frame */
+    const nx0 = Math.max(0, x0 - pad), ny0 = Math.max(0, y0 - pad);
+    sizeBox(Math.min(W, x1 + pad) - nx0, Math.min(H, y1 + pad) - ny0);
+    OX = Math.round(Math.min(nx0, W - BW)); OY = Math.round(Math.min(ny0, H - BH));
+  }
+  stage.style.transform = `translate(${OX}px, ${OY}px)`;
+}
 function resize() {
   DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
-  for (const c of [cv, cvT, cvG]) { c.width = W * DPR; c.height = H * DPR; }
-  gl && gl.viewport(0, 0, cvG.width, cvG.height);
+  BW = BH = 0; reaching = false; sizeBox(SMALL.w, SMALL.h);
 }
 addEventListener('resize', resize); resize(); readColors();
 
@@ -92,7 +129,7 @@ if (gl) {
   prog = gl.createProgram();
   gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
     attribute vec4 a; attribute vec3 b;
-    uniform vec2 uC, uRes, uLean, uM; uniform float uMk, uRest, uFloor; uniform float uR, uT, uSway, uBreathe; uniform vec3 uCol[4];
+    uniform vec2 uC, uRes, uLean, uM, uO; uniform float uMk, uRest, uFloor; uniform float uR, uT, uSway, uBreathe; uniform vec3 uCol[4];
     varying vec4 vCol;
     void main() {
       float ang = a.x + .18 * sin(uT * .35 + a.y * 4.) * uSway;
@@ -108,7 +145,7 @@ if (gl) {
       p.y = uC.y + (p.y - uC.y) * (1. - .2 * uRest);                       /* flatten a little when lying down */
       float under = max(0., p.y - uFloor);                                  /* fur cannot go through the edge: it spreads along it */
       p = mix(p, vec2(p.x + sign(p.x - uC.x) * under * .9, min(p.y, uFloor) + under * .08), uRest);
-      gl_Position = vec4(p / uRes * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
+      gl_Position = vec4((p - uO) / uRes * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
       int k = int(b.z + .5);
       vec3 c = k == 0 ? uCol[0] : k == 1 ? uCol[1] : k == 2 ? uCol[2] : uCol[3];
       float al = (.62 - .08 * b.z) * (1. - .55 * s);
@@ -120,7 +157,7 @@ if (gl) {
   const la = gl.getAttribLocation(prog, 'a'), lb = gl.getAttribLocation(prog, 'b');
   gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 4, gl.FLOAT, false, 28, 0);
   gl.enableVertexAttribArray(lb); gl.vertexAttribPointer(lb, 3, gl.FLOAT, false, 28, 16);
-  for (const n of ['uRest', 'uFloor', 'uM', 'uMk', 'uC', 'uRes', 'uLean', 'uR', 'uT', 'uSway', 'uBreathe', 'uCol']) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ['uO', 'uRest', 'uFloor', 'uM', 'uMk', 'uC', 'uRes', 'uLean', 'uR', 'uT', 'uSway', 'uBreathe', 'uCol']) U[n] = gl.getUniformLocation(prog, n);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
 }
 function drawFur(t) {
@@ -131,7 +168,7 @@ function drawFur(t) {
   ctx.globalAlpha = .55; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 1.1, 0, TAU); ctx.fill(); ctx.restore(); ctx.globalAlpha = 1;
   if (!gl) return;
   gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.uniform1f(U.uRest, body.rest); gl.uniform1f(U.uFloor, body.floor); gl.uniform2f(U.uM, mouse.x, mouse.y); gl.uniform1f(U.uMk, mouse.k); gl.uniform2f(U.uC, x, y); gl.uniform2f(U.uRes, W, H); gl.uniform2f(U.uLean, body.lx, body.ly);
+  gl.uniform1f(U.uRest, body.rest); gl.uniform1f(U.uFloor, body.floor); gl.uniform2f(U.uM, mouse.x, mouse.y); gl.uniform1f(U.uMk, mouse.k); gl.uniform2f(U.uC, x, y); gl.uniform2f(U.uRes, BW, BH); gl.uniform2f(U.uO, OX, OY); gl.uniform2f(U.uLean, body.lx, body.ly);
   gl.uniform1f(U.uR, R); gl.uniform1f(U.uT, t); gl.uniform1f(U.uSway, reduced ? 0 : S.paused ? .35 : 1);
   gl.uniform1f(U.uBreathe, 1 + .025 * Math.sin(t * 1.3)); gl.uniform3fv(U.uCol, C.rgb);
   gl.drawArrays(gl.LINES, 0, N * SEG * 2);
@@ -170,7 +207,7 @@ const SPEED = +new URLSearchParams(location.search).get('speed') || 1.8;   /* 1 
 const GROW = 620 / SPEED, HOLD = 750 / SPEED, BACK = 460 / SPEED;
 class Tent {
   constructor(idle) { this.idle = idle; this.seed = rnd(100); this.side = Math.random() < .5 ? -1 : 1; this.p = 0; this.state = idle ? 'grow' : 'off'; this.t0 = 0; this.wa = rnd(TAU); }
-  go(ev, now) { this.ev = ev; this.state = 'grow'; this.t0 = now; this.p = 0; this.side = Math.random() < .5 ? -1 : 1; this.off = rnd(-.5, .5); }
+  go(ev, now) { this.bb = null; this.ev = ev; this.state = 'grow'; this.t0 = now; this.p = 0; this.side = Math.random() < .5 ? -1 : 1; this.off = rnd(-.5, .5); }
   target(t) {
     if (this.cursor) return [this.cx, this.cy];
     if (this.idle) {
@@ -232,6 +269,9 @@ class Tent {
       ctx.strokeStyle = cols[k % 3]; ctx.stroke();
     }
     ctx.globalAlpha = 1;
+    let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+    for (const q of pts) { if (q[0] < bx0) bx0 = q[0]; if (q[0] > bx1) bx1 = q[0]; if (q[1] < by0) by0 = q[1]; if (q[1] > by1) by1 = q[1]; }
+    this.bb = [bx0 - Wd - 20, by0 - Wd - 20, bx1 + Wd + 20, by1 + Wd + 20, d];
     const tip = pts[m], rr = this.idle ? 3 : 4.5;
     const g = ctx.createRadialGradient(tip[0], tip[1], 0, tip[0], tip[1], rr * 3.5);
     g.addColorStop(0, C.a4); g.addColorStop(1, 'transparent');
@@ -252,7 +292,13 @@ let wasSolid = false;
 const tents = [new Tent(true), new Tent(true), new Tent(true), ...Array.from({ length: 8 }, () => new Tent(false))];
 let nextAt = 600, simT = 0, last = performance.now(), frames = 0;
 
+/* CPU: 60 fps only while something moves fast; 20 at rest, 10 asleep */
+const busy = () => pending.length || mouse.drag || tents.some(k => !k.idle && k.state !== 'off') || Math.hypot(mouse.x - body.x, mouse.y - body.y) < body.R * 3;
+const IDLE_FPS = +(new URLSearchParams(location.search).get('fps') || 20);
 function loop(now) {
+  /* busy: every display frame. Otherwise wait on a timer, so the page is not woken 60 times a second for nothing */
+  const fps = busy() ? 60 : S.paused ? IDLE_FPS / 2 : IDLE_FPS;
+  if (fps >= 60) requestAnimationFrame(loop); else setTimeout(() => requestAnimationFrame(loop), Math.max(0, 1000 / fps - 8));
   const dtm = Math.min(100, now - last); last = now; frames++;
   if (!S.paused) simT += dtm;
   const t = now / 1000;
@@ -286,13 +332,13 @@ function loop(now) {
   body.lx += (lx * .05 - body.lx) * .06; body.ly += (ly * .05 - body.ly) * .06;
   if (fresh || mouse.drag) { const q = Math.min(1, md / (body.R * .6)); ex = mdx / md * q; ey = mdy / md * q; }
   body.ex += (ex - body.ex) * .12; body.ey += (ey - body.ey) * .12;
-  if (body.blink > 0) body.blink = Math.max(0, body.blink - dtm / 180); else if (Math.random() < .004) body.blink = 1;
+  if (body.blink > 0) body.blink = Math.max(0, body.blink - dtm / 180); else if (Math.random() < .004 * f) body.blink = 1;
 
-  for (const c of [ctx, ctxT]) { c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W, H); }
+  fitBox();
+  for (const c of [ctx, ctxT]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(DPR, 0, 0, DPR, -OX * DPR, -OY * DPR); }
   for (const k of tents) k.draw(t);
   drawFur(t); drawFace(t, now);
   for (const k of tents) k.label();
-  requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 
@@ -338,7 +384,7 @@ if (window.loom) {
   });
   document.addEventListener('pointerleave', () => { mouse.x = mouse.y = -9999; mouse.drag = false; });
   addEventListener('blur', () => { mouse.drag = false; });
-  setInterval(() => window.loom.report({ x: body.x, y: body.y, R: body.R, perch, frames, solid: wasSolid, mx: mouse.x, my: mouse.y, w: innerWidth, h: innerHeight }), 500);
+  setInterval(() => window.loom.report({ x: body.x, y: body.y, R: body.R, perch, frames, solid: wasSolid, box: [OX, OY, BW, BH], mx: mouse.x, my: mouse.y, w: innerWidth, h: innerHeight }), 500);
 }
 window.__loom = { S, tents, body, mouse, M, get frames() { return frames; } };
 </script>

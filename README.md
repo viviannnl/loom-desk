@@ -66,8 +66,12 @@ What the pet needs and reads:
   and `ps`, to learn which terminal device each process is on. Read-only.
 
 Pet limits: main display only; other terminal apps are recognised as places to
-sit but their tabs are not located; tab positions refresh every 2.5 seconds; it
-redraws the whole screen layer and uses a noticeable share of one CPU core.
+sit but their tabs are not located; tab positions refresh every 1.5 seconds.
+
+CPU: about 16% of one core on an M1 Mac,
+counting all its processes. It draws only the area round Loom, at 20 frames a
+second while resting and 60 while a tentacle is out. `LOOM_FPS=15 npm start`
+sets a different resting frame rate.
 
 ## What the helper does, and does not do
 

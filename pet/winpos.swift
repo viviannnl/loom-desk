@@ -29,5 +29,5 @@ while true {
         quiet += 1
         if s != last || quiet > 20 { print(s); last = s; quiet = 0 }
     }
-    usleep(100_000)
+    usleep(150_000)
 }

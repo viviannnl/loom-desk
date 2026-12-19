@@ -10,6 +10,7 @@ const fs = require('node:fs');
 
 const TERMINALS = ['Terminal', 'iTerm2', 'Ghostty', 'Warp', 'kitty', 'Alacritty', 'WezTerm', 'Hyper'];
 const COLORS = [['Magenta', 320], ['Orchid', 300], ['Blue', 255], ['Sky', 230], ['Teal', 195], ['Mint', 170], ['Green', 150], ['Lime', 125], ['Amber', 75], ['Orange', 50], ['Coral', 30], ['Rose', 5], ['Sakura', 355, 'sakura']];
+let quitting = false;
 let win, tray, helper, lastReport = null, sleeping = false, color = 'Sakura';
 const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
 try { const c = JSON.parse(fs.readFileSync(prefsFile(), 'utf8')).color; if (COLORS.some(x => x[0] === c)) color = c; } catch {}
@@ -22,10 +23,25 @@ const misses = new Map();   // where: session id -> { win, tab, selected }
    device a process is on; Terminal says which tab is on which device and where the tab is. */
 const key = t => String(t || '').replace(/ — \d+×\d+$/, '').replace(/[^\p{L}\p{N}]/gu, '');
 const run = (cmd, args) => new Promise(res => execFile(cmd, args, { timeout: 5000 }, (err, out) => res(err ? '' : out)));
+let latestTabs = null, tabWatcher = null, ttyOf = new Map();
+function watchTabs() {
+  tabWatcher = spawn('osascript', ['-l', 'JavaScript', path.join(__dirname, 'tabs.jxa.js'), 'watch'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  let carry = '';
+  tabWatcher.stdout.on('data', chunk => {
+    const lines = (carry + chunk).split('\n'); carry = lines.pop();
+    const line = lines.pop(); if (!line) return;
+    try { latestTabs = JSON.parse(line); locate().catch(() => {}); } catch {}
+  });
+  tabWatcher.on('exit', () => { tabWatcher = null; if (!quitting) setTimeout(watchTabs, 5000); });
+}
 async function locate() {
-  const [tabsOut, psOut] = await Promise.all([run('osascript', ['-l', 'JavaScript', path.join(__dirname, 'tabs.jxa.js')]), run('ps', ['-Ao', 'pid=,tty='])]);
-  let t; try { t = JSON.parse(tabsOut); } catch { locateInfo = { error: 'no answer from Terminal' }; return; }
-  const ttyOf = new Map(psOut.trim().split('\n').map(l => l.trim().split(/\s+/)).filter(a => a[1] && a[1] !== '??').map(a => [a[0], '/dev/' + a[1]]));
+  const t = latestTabs; if (!t) { locateInfo = { error: 'no answer from Terminal yet' }; return; }
+  const dirFiles = (() => { try { return fs.readdirSync(path.join(os.homedir(), '.claude', 'sessions')); } catch { return []; } })();
+  if (dirFiles.some(f => /^\d+\.json$/.test(f) && !ttyOf.has(f.slice(0, -5)))) {     // a process we have not seen: ask ps once
+    const psOut = await run('ps', ['-Ao', 'pid=,tty=']);
+    ttyOf = new Map(psOut.trim().split('\n').map(l => l.trim().split(/\s+/)).filter(a => a[1] && a[1] !== '??').map(a => [a[0], '/dev/' + a[1]]));
+    for (const f of dirFiles) { const pid = f.slice(0, -5); if (/^\d+$/.test(pid) && !ttyOf.has(pid)) ttyOf.set(pid, null); }
+  }
   // session files: which process runs which session, and what the session is called
   const procs = [], dir = path.join(os.homedir(), '.claude', 'sessions');
   let files = []; try { files = fs.readdirSync(dir).filter(f => /^\d+\.json$/.test(f)); } catch {}
@@ -67,7 +83,7 @@ async function startSessions() {
     const tool = (data.ev.side ? '↳ ' : '') + data.ev.tool;
     win.webContents.send('touch', { ...p, label: tool.length > 22 ? tool.slice(0, 21) + '…' : tool });
   });
-  await locate(); setInterval(() => locate().catch(() => {}), 2500);
+  watchTabs();
 }
 
 function perch(windows, d) {
@@ -119,7 +135,7 @@ app.whenReady().then(() => {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
-  win.loadFile(path.join(__dirname, 'pet.html'));
+  win.loadFile(path.join(__dirname, 'pet.html'), { query: process.env.LOOM_FPS ? { fps: process.env.LOOM_FPS } : {} });
   win.webContents.once('did-finish-load', () => win.webContents.send('set', look(color)));
   win.once('ready-to-show', () => { win.showInactive(); startHelper(); startSessions().catch(e => console.error('sessions:', e.message)); });
 
@@ -140,4 +156,4 @@ app.whenReady().then(() => {
   }, +process.env.LOOM_SHOT_MS || 4000);
 });
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => { if (helper) helper.kill(); });
+app.on('will-quit', () => { quitting = true; if (helper) helper.kill(); if (tabWatcher) tabWatcher.kill(); });
