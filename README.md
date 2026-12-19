@@ -50,7 +50,8 @@ npm start
 ```
 
 Start it from Terminal. A "Loom" item appears in the menu bar with Sleep,
-Colour and Quit. You can grab Loom, drag it, and shake it dizzy; everything
+Colour and Quit. The pet starts in Sakura, a pale pink; the colour you pick
+is remembered. You can grab Loom, drag it, and shake it dizzy; everything
 else on screen clicks through as normal.
 
 What the pet needs and reads:

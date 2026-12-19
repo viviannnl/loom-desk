@@ -9,8 +9,11 @@ const path = require('node:path');
 const fs = require('node:fs');
 
 const TERMINALS = ['Terminal', 'iTerm2', 'Ghostty', 'Warp', 'kitty', 'Alacritty', 'WezTerm', 'Hyper'];
-const COLORS = [['Magenta', 320], ['Orchid', 300], ['Blue', 255], ['Sky', 230], ['Teal', 195], ['Mint', 170], ['Green', 150], ['Lime', 125], ['Amber', 75], ['Orange', 50], ['Coral', 30], ['Rose', 5]];
-let win, tray, helper, lastReport = null, sleeping = false, color = 'Magenta';
+const COLORS = [['Magenta', 320], ['Orchid', 300], ['Blue', 255], ['Sky', 230], ['Teal', 195], ['Mint', 170], ['Green', 150], ['Lime', 125], ['Amber', 75], ['Orange', 50], ['Coral', 30], ['Rose', 5], ['Sakura', 355, 'sakura']];
+let win, tray, helper, lastReport = null, sleeping = false, color = 'Sakura';
+const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
+try { const c = JSON.parse(fs.readFileSync(prefsFile(), 'utf8')).color; if (COLORS.some(x => x[0] === c)) color = c; } catch {}
+const look = n => { const c = COLORS.find(x => x[0] === n) || COLORS[12]; return { hue: c[1], tone: c[2] || '' }; };
 let lastWindows = [], where = new Map(), locateInfo = {};
 const misses = new Map();   // where: session id -> { win, tab, selected }
 
@@ -99,7 +102,7 @@ function startHelper() {
 function menu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: sleeping ? 'Wake up' : 'Sleep', click: () => { sleeping = !sleeping; win.webContents.send('set', { sleeping }); menu(); } },
-    { label: 'Colour', submenu: COLORS.map(([n, h]) => ({ label: n, type: 'radio', checked: n === color, click: () => { color = n; win.webContents.send('set', { hue: h }); } })) },
+    { label: 'Colour', submenu: COLORS.map(([n]) => ({ label: n, type: 'radio', checked: n === color, click: () => { color = n; win.webContents.send('set', look(n)); try { fs.writeFileSync(prefsFile(), JSON.stringify({ color })); } catch {} } })) },
     { type: 'separator' },
     { label: 'Quit Loom', click: () => app.quit() },
   ]));
@@ -117,6 +120,7 @@ app.whenReady().then(() => {
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'pet.html'));
+  win.webContents.once('did-finish-load', () => win.webContents.send('set', look(color)));
   win.once('ready-to-show', () => { win.showInactive(); startHelper(); startSessions().catch(e => console.error('sessions:', e.message)); });
 
   tray = new Tray(nativeImage.createEmpty()); tray.setTitle('Loom'); menu();

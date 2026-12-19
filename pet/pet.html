@@ -5,8 +5,17 @@
 <title>Loom</title>
 <link rel="stylesheet" href="../tokens.css">
 <style>
-  :root { --accent-h: 320; --n-h: 70; }
+  :root { --accent-h: 5; --n-h: 70; }
   html, body { height: 100%; overflow: hidden; background: transparent; user-select: none; }
+  /* Sakura: a pale cherry-blossom pink. Lighter and softer than the hue-only colours. */
+  :root[data-tone="sakura"] {
+    --accent-200: oklch(0.95 0.025 355);
+    --accent-300: oklch(0.92 0.040 355);
+    --accent-400: oklch(0.88 0.055 355);
+    --accent-500: oklch(0.84 0.070 355);
+    --accent-600: oklch(0.78 0.085 355);
+    --accent-700: oklch(0.56 0.110 355);   /* label background: white text stays readable */
+  }
   .fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #status { display: none; }
 </style>
@@ -324,6 +333,7 @@ if (window.loom) {
   });
   window.loom.onSet(s => {
     if ('sleeping' in s) S.paused = s.sleeping;
+    if ('tone' in s) document.documentElement.dataset.tone = s.tone;
     if ('hue' in s) { document.documentElement.style.setProperty('--accent-h', s.hue); readColors(); }
   });
   document.addEventListener('pointerleave', () => { mouse.x = mouse.y = -9999; mouse.drag = false; });
