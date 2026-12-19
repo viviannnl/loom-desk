@@ -1,0 +1,9 @@
+{
+  "name": "loom-desk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A furry desk creature that watches your local Claude Code sessions and touches each one when it does something.",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=18" }
+}

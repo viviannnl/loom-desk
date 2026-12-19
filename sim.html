@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loom · Night Desk</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  :root {
+    --accent-h: 320;
+    --n-h: 70;
+    --border-focus: var(--accent-600);
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--surface-sunken);
+    font-size: var(--text-sm);
+    line-height: var(--leading-snug);
+  }
+  .desk {
+    min-height: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+    grid-template-areas:
+      "head head head"
+      "work den chart"
+      "queue den tiles"
+      "log log log";
+    gap: var(--sp-3);
+    padding: var(--sp-3);
+    max-width: 90rem;
+    margin: 0 auto;
+  }
+  @media (min-width: 60rem) { .desk { height: 100vh; min-height: 40rem; } }
+
+  /* ---- header ---- */
+  .head {
+    grid-area: head;
+    display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap;
+    padding: var(--sp-2) var(--sp-1);
+  }
+  .brand { display: flex; align-items: center; gap: var(--sp-3); }
+  .brand-mark {
+    width: var(--sp-6); height: var(--sp-6); border-radius: var(--radius-full);
+    background: var(--accent); position: relative; flex: none;
+  }
+  .brand-mark::before, .brand-mark::after {
+    content: ""; position: absolute; top: 38%; width: 14%; height: 26%;
+    border-radius: var(--radius-full); background: var(--text-on-accent);
+  }
+  .brand-mark::before { left: 30%; } .brand-mark::after { right: 30%; }
+  .brand h1 { font-size: var(--text-lg); }
+  .brand p { color: var(--text-muted); font-size: var(--text-xs); }
+  .status {
+    display: flex; align-items: center; gap: var(--sp-2);
+    padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-full);
+    background: var(--accent-subtle); color: var(--accent-text);
+    font-weight: var(--weight-medium); font-size: var(--text-xs);
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .spacer { flex: 1; }
+  .total { text-align: right; }
+  .total-n {
+    font-size: var(--text-2xl); font-weight: var(--weight-bold);
+    letter-spacing: -0.02em; line-height: var(--leading-tight);
+    font-variant-numeric: tabular-nums;
+  }
+  .total-n small { font-size: var(--text-sm); font-weight: var(--weight-normal); color: var(--text-muted); letter-spacing: 0; }
+  .total-l { font-size: var(--text-xs); color: var(--text-muted); }
+  .tools { display: flex; align-items: center; gap: var(--sp-2); }
+  .badge {
+    font-family: var(--font-mono); font-size: var(--text-xs);
+    padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm);
+    background: var(--warning-bg); color: var(--warning-text);
+  }
+  .btn {
+    padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-sm);
+    border: 1px solid var(--border-interactive); background: var(--surface-raised);
+    font-size: var(--text-xs); font-weight: var(--weight-medium);
+    transition: background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+    min-height: var(--sp-6);
+  }
+  .btn:hover { background: var(--surface-hover); }
+  .btn:active { background: var(--surface-active); transform: scale(0.97); }
+  .btn[aria-pressed="true"] { background: var(--accent-subtle); color: var(--accent-text); border-color: var(--accent); }
+
+  /* ---- panels ---- */
+  .panel {
+    background: var(--surface-raised); border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm); padding: var(--sp-4);
+    display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; min-height: 0;
+    position: relative; overflow: hidden;
+  }
+  .panel::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    border: 2px solid var(--accent); opacity: 0; pointer-events: none;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .panel.touched::after { opacity: 1; }
+  .panel > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+  .panel h2 {
+    font-family: var(--font-mono); font-size: var(--text-xs); font-weight: var(--weight-medium);
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted);
+  }
+  .panel .meta { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-muted); white-space: nowrap; }
+  #p-work { grid-area: work; } #p-den { grid-area: den; } #p-chart { grid-area: chart; }
+  #p-queue { grid-area: queue; } #p-tiles { grid-area: tiles; } #p-log { grid-area: log; }
+
+  .rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); flex: 1; justify-content: space-between; }
+  .row {
+    display: grid; grid-template-columns: 3.5rem minmax(0, 1fr) 4.5rem; align-items: center; gap: var(--sp-3);
+    padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm);
+    transition: background var(--dur-base) var(--ease-out);
+  }
+  .row.hit, .line.hit { background: var(--accent-subtle); }
+  .row b { font-family: var(--font-mono); font-weight: var(--weight-semi); font-size: var(--text-xs); }
+  .row .what { min-width: 0; }
+  .row .what span { display: block; font-size: var(--text-xs); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: var(--sp-1); border-radius: var(--radius-full); background: var(--surface-active); overflow: hidden; margin-top: var(--sp-1); }
+  .bar i { display: block; height: 100%; width: 100%; background: var(--accent); border-radius: inherit; transform-origin: left; transform: scaleX(0); transition: transform var(--dur-slow) var(--ease-out); }
+  .tag {
+    justify-self: end; font-family: var(--font-mono); font-size: var(--text-xs);
+    padding: 0 var(--sp-2); border-radius: var(--radius-full);
+    background: var(--surface-hover); color: var(--text-muted);
+  }
+  .tag.save { background: var(--success-bg); color: var(--success-text); }
+
+  /* ---- den ---- */
+  #p-den { background: var(--surface-raised); justify-content: space-between; min-height: 20rem; }
+  #p-den p { font-size: var(--text-xs); color: var(--text-muted); text-align: center; max-width: none; }
+
+  /* ---- chart ---- */
+  .chart { position: relative; flex: 1; min-height: 6rem; margin-right: var(--sp-7); }
+  .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .chart line { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .dot {
+    position: absolute; left: 100%; width: var(--sp-2); height: var(--sp-2); margin: calc(var(--sp-1) * -1);
+    border-radius: var(--radius-full); background: var(--accent);
+  }
+  .dot span {
+    position: absolute; left: var(--sp-3); top: 50%; transform: translateY(-50%);
+    font-family: var(--font-mono); font-size: var(--text-xs); color: var(--accent-text); white-space: nowrap;
+  }
+  .scale { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--text-muted); }
+
+  /* ---- tiles ---- */
+  .tiles { display: grid; grid-template-columns: repeat(14, 1fr); grid-auto-rows: 1fr; gap: 2px; flex: 1; min-height: 6rem; }
+  .tiles i { border-radius: 2px; background: var(--surface-hover); transition: background var(--dur-base) var(--ease-out); }
+  .tiles i.l1 { background: var(--accent-200); }
+  .tiles i.l2 { background: var(--accent-400); }
+  .tiles i.l3 { background: var(--accent-600); }
+  .legend { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--text-xs); color: var(--text-muted); }
+  .legend i { width: var(--sp-3); height: var(--sp-3); border-radius: 2px; }
+
+  /* ---- log ---- */
+  .log { list-style: none; margin: 0; padding: 0; font-family: var(--font-mono); font-size: var(--text-xs); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-4); }
+  .line { display: flex; gap: var(--sp-3); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-sm); min-width: 0; transition: background var(--dur-base) var(--ease-out); }
+  .line time { color: var(--text-muted); flex: none; }
+  .line span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: var(--z-overlay); }
+
+  @media (max-width: 59.99rem) {
+    .desk { grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+      grid-template-areas: "head" "den" "work" "chart" "tiles" "queue" "log"; }
+    .log { grid-template-columns: minmax(0, 1fr); }
+    .total { text-align: left; }
+    .spacer { display: none; }
+    .chart, .tiles { min-height: 8rem; }
+  }
+</style>
+</head>
+<body>
+<main class="desk">
+  <header class="head">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div><h1>Loom</h1><p>Night desk · render farm</p></div>
+    </div>
+    <div class="status" id="status" aria-live="off">Rendering shot C · Market crossing, long take</div>
+    <div class="spacer"></div>
+    <div class="total">
+      <div class="total-n"><span id="done">1,284</span> <small>/ 2,400 frames</small></div>
+      <div class="total-l">Rendered tonight</div>
+    </div>
+    <div class="tools">
+      <span class="badge" title="All numbers on this page are made up">SIM</span>
+      <span class="badge" id="clock" style="background:var(--surface-hover);color:var(--text-muted)">23:40</span>
+      <button class="btn" id="pause" aria-pressed="false">Pause</button>
+      <button class="btn" id="theme">Dark</button>
+    </div>
+  </header>
+
+  <section class="panel" id="p-work" aria-labelledby="h-work">
+    <header><h2 id="h-work">Workers</h2><span class="meta">6 online</span></header>
+    <ul class="rows" id="workers"></ul>
+  </section>
+
+  <section class="panel" id="p-den" aria-labelledby="h-den">
+    <header><h2 id="h-den">Loom · <span id="count">6,000</span> strands</h2><span class="meta">live</span></header>
+    <p>Grab it, shake it, or click a panel.</p>
+  </section>
+
+  <section class="panel" id="p-chart" aria-labelledby="h-chart">
+    <header><h2 id="h-chart">Frame time</h2><span class="meta">last 40 frames</span></header>
+    <div class="chart" id="chart">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="0" y1="50" x2="100" y2="50"/><polyline id="poly"/>
+      </svg>
+      <div class="dot" id="dot"><span id="dotv">–</span></div>
+    </div>
+    <div class="scale"><span>30 s (bottom)</span><span>60 s (top)</span></div>
+  </section>
+
+  <section class="panel" id="p-queue" aria-labelledby="h-queue">
+    <header><h2 id="h-queue">Queue</h2><span class="meta">5 shots</span></header>
+    <ul class="rows" id="queue"></ul>
+  </section>
+
+  <section class="panel" id="p-tiles" aria-labelledby="h-tiles">
+    <header><h2 id="h-tiles">Tile map</h2><span class="meta" id="tilemeta">frame 0412</span></header>
+    <div class="tiles" id="tiles"></div>
+    <div class="legend"><span>Samples per tile</span>
+      <i style="background:var(--accent-200)"></i>low
+      <i style="background:var(--accent-400)"></i>mid
+      <i style="background:var(--accent-600)"></i>high</div>
+  </section>
+
+  <section class="panel" id="p-log" aria-labelledby="h-log">
+    <header><h2 id="h-log">Log</h2><span class="meta">newest first</span></header>
+    <ul class="log" id="log"></ul>
+  </section>
+</main>
+<canvas class="fx" id="fx" aria-hidden="true"></canvas>
+<canvas class="fx" id="fur" aria-hidden="true"></canvas>
+<canvas class="fx" id="top" aria-hidden="true"></canvas>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const TAU = Math.PI * 2;
+const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const pad = (n, w = 4) => String(n).padStart(w, '0');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ================= the desk (made-up data) ================= */
+const S = {
+  done: 1284, frame: 412, minutes: 23 * 60 + 40, paused: false,
+  times: Array.from({ length: 40 }, (_, i) => 42 + Math.sin(i / 4) * 5 + rnd(-3, 3)),
+  workers: ['w-01', 'w-02', 'w-03', 'w-04', 'w-05', 'w-06'].map((id, i) => ({ id, shot: 'C', frame: 412 + i, p: rnd(5, 80) })),
+  shots: [
+    { id: 'A', name: 'Harbour, dawn', n: 480, d: 480 },
+    { id: 'B', name: 'Stairwell', n: 360, d: 360 },
+    { id: 'C', name: 'Market crossing, long take', n: 720, d: 444 },
+    { id: 'D', name: 'Rooftop', n: 420, d: 0 },
+    { id: 'E', name: 'Tram interior', n: 420, d: 0 },
+  ],
+  log: ['w-02 saved f0411 · 43.8 s', 'shot B finished · 360 frames', 'w-05 picked up f0410', 'cache warm · 2.1 GB', 'w-01 saved f0409 · 39.2 s', 'shot C started'],
+};
+const fmt = n => n.toLocaleString('en-US');
+const clock = () => pad(Math.floor(S.minutes / 60) % 24, 2) + ':' + pad(Math.floor(S.minutes % 60), 2);
+
+function drawWorkers() {
+  $('#workers').innerHTML = S.workers.map(w => `<li class="row" data-w="${w.id}"><b>${w.id}</b>
+    <div class="what"><span>shot ${w.shot} · f${pad(w.frame)}</span><div class="bar"><i style="transform:scaleX(${w.p / 100})"></i></div></div>
+    <span class="tag ${w.p > 85 ? 'save' : ''}">${w.p > 85 ? 'saving' : 'render'}</span></li>`).join('');
+}
+function drawQueue() {
+  $('#queue').innerHTML = S.shots.map(s => `<li class="row" data-s="${s.id}"><b>${s.id}</b>
+    <div class="what"><span>${s.name}</span><div class="bar"><i style="transform:scaleX(${s.d / s.n})"></i></div></div>
+    <span class="tag ${s.d === s.n ? 'save' : ''}">${s.d === s.n ? 'done' : s.d + '/' + s.n}</span></li>`).join('');
+}
+function drawChart() {
+  const y = v => 100 - (Math.min(60, Math.max(30, v)) - 30) / 30 * 100;
+  $('#poly').setAttribute('points', S.times.map((v, i) => (i / (S.times.length - 1) * 100).toFixed(1) + ',' + y(v).toFixed(1)).join(' '));
+  const last = S.times[S.times.length - 1];
+  $('#dot').style.top = y(last) + '%';
+  $('#dotv').textContent = last.toFixed(1) + ' s';
+}
+function drawLog() {
+  $('#log').innerHTML = S.log.slice(0, 6).map((l, i) => `<li class="line"><time>${l.t || '23:3' + (9 - i)}</time><span>${l.m || l}</span></li>`).join('');
+}
+const TILES = 14 * 7;
+$('#tiles').innerHTML = '<i></i>'.repeat(TILES);
+const tiles = [...$('#tiles').children];
+tiles.forEach((t, i) => { if (i < 31) t.className = 'l' + (1 + Math.floor(rnd(3))); });
+drawWorkers(); drawQueue(); drawChart(); drawLog();
+
+/* ---- events: each one names an element, a label, and what changes when Loom touches it ---- */
+const pending = [];
+function flash(el) { el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 600); }
+function evTile() {
+  const free = tiles.filter(t => !t.className && !t.dataset.r);
+  if (!free.length) {
+    return { el: $('#tilemeta'), label: 'next frame', apply() {
+      tiles.forEach(t => { t.className = ''; }); S.frame++; $('#tilemeta').textContent = 'frame ' + pad(S.frame); } };
+  }
+  const el = pick(free); el.dataset.r = 1;
+  const i = tiles.indexOf(el);
+  return { el, label: `tile ${i % 14 + 1}·${Math.floor(i / 14) + 1}`, fx: .5, apply() { delete el.dataset.r; el.className = 'l' + (1 + Math.floor(rnd(3))); } };
+}
+function evWorker() {
+  const w = pick(S.workers), add = Math.round(rnd(18, 42));
+  return { el: () => $(`[data-w="${w.id}"]`), label: `${w.id} +${add}%`, apply() {
+    w.p += add;
+    if (w.p >= 100) {
+      const sec = 42 + rnd(-8, 9);
+      pending.push(evChart(sec), evLog(`${w.id} saved f${pad(w.frame)} · ${sec.toFixed(1)} s`), evCount(), evShot());
+      w.p = rnd(2, 12); w.frame = ++S.frame + 5;
+    }
+    drawWorkers(); flash($(`[data-w="${w.id}"]`));
+  } };
+}
+function evChart(sec) {
+  return { el: $('#dot'), label: sec.toFixed(1) + ' s', fx: .5, apply() { S.times.push(sec); S.times.shift(); drawChart(); } };
+}
+function evLog(m) {
+  return { el: $('#log'), label: 'log', fx: .12, fy: .2, apply() { S.log.unshift({ t: clock(), m }); drawLog(); flash($('#log').firstElementChild); } };
+}
+function evCount() {
+  return { el: $('#done'), label: '+1 frame', fx: .5, apply() { S.done++; $('#done').textContent = fmt(S.done); } };
+}
+function evShot() {
+  const s = S.shots.find(x => x.d < x.n) || S.shots[2];
+  return { el: () => $(`[data-s="${s.id}"]`), label: `shot ${s.id} ${Math.round((s.d + 1) / s.n * 100)}%`, apply() {
+    if (s.d < s.n) s.d++;
+    S.workers.forEach(w => { w.shot = (S.shots.find(x => x.d < x.n) || s).id; });
+    drawQueue(); flash($(`[data-s="${s.id}"]`));
+    const txt = s.d === s.n ? `Shot ${s.id} finished` : `Rendering shot ${s.id} · ${s.name}`;
+    if (M.said) M.keep = txt; else $('#status').textContent = txt;   /* a mood message stays up until the mood ends */
+  } };
+}
+function nextEvent() {
+  if (pending.length) return pending.shift();
+  return Math.random() < .55 ? evTile() : evWorker();
+}
+
+/* ================= Loom (canvas) ================= */
+const cv = $('#fx'), ctx = cv.getContext('2d'), cvT = $('#top'), ctxT = cvT.getContext('2d');
+const cvG = $('#fur'), gl = cvG.getContext('webgl', { antialias: true, premultipliedAlpha: true });
+let W = 0, H = 0, DPR = 1, C = {};
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function readColors() {
+  C = { a2: cssv('--accent-200'), a3: cssv('--accent-300'), a4: cssv('--accent-400'), a5: cssv('--accent-500'),
+        a6: cssv('--accent-600'), a7: cssv('--accent-700'), face: cssv('--surface-raised'), ink: cssv('--text'),
+        on: cssv('--text-on-accent'), acc: cssv('--accent') };
+  const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  C.rgb = [C.a3, C.a5, C.a6, C.a7].flatMap(v => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).map(x => x / 255); });
+}
+function resize() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  for (const c of [cv, cvT, cvG]) { c.width = W * DPR; c.height = H * DPR; }
+  gl && gl.viewport(0, 0, cvG.width, cvG.height);
+}
+addEventListener('resize', resize); resize(); readColors();
+
+const N = innerWidth < 700 ? 3200 : 6000;
+$('#count').textContent = fmt(N);
+const fur = new Float32Array(N * 5);
+for (let i = 0; i < N; i++) {
+  fur[i * 5] = rnd(TAU); fur[i * 5 + 1] = Math.sqrt(Math.random());
+  fur[i * 5 + 2] = rnd(.3, .85); fur[i * 5 + 3] = rnd(TAU); fur[i * 5 + 4] = rnd(.5, 1.4);
+}
+const body = { x: 0, y: 0, R: 80, R0: 80, hx: 0, hy: 0, ox: 0, oy: 0, vx: 0, vy: 0, puff: 0, pv: 0, lx: 0, ly: 0, ex: 0, ey: 0, blink: 0 };
+const M = { dizzy: 0, shake: [], said: '' };   /* dizzy is an 'until' time */
+function mood(now) { return S.paused ? 'sleep' : now < M.dizzy ? 'dizzy' : 'calm'; }
+const mouse = { x: -9999, y: -9999, t: -1e9, drag: false, gx: 0, gy: 0, k: 0 };
+function place() {
+  const r = $('#p-den').getBoundingClientRect();
+  body.hx = r.left + r.width / 2; body.hy = r.top + r.height / 2 + 4;
+  body.R0 = Math.max(48, Math.min(r.width, r.height) * .27);
+  body.x = body.hx + body.ox; body.y = body.hy + body.oy; body.R = body.R0 * (1 + body.puff);
+}
+
+/* fur: every strand is a 6-segment curve, bent in the vertex shader */
+const SEG = 6;
+let prog, U = {};
+if (gl) {
+  const data = new Float32Array(N * SEG * 2 * 7);
+  let o = 0;
+  for (let i = 0; i < N; i++) for (let k = 0; k < SEG; k++) for (const s of [k / SEG, (k + 1) / SEG]) {
+    data.set([fur[i * 5], fur[i * 5 + 1], fur[i * 5 + 2], fur[i * 5 + 3], fur[i * 5 + 4], s, i % 4], o); o += 7;
+  }
+  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x);
+    if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `
+    attribute vec4 a; attribute vec3 b;
+    uniform vec2 uC, uRes, uLean, uM; uniform float uMk; uniform float uR, uT, uSway, uBreathe; uniform vec3 uCol[4];
+    varying vec4 vCol;
+    void main() {
+      float ang = a.x + .18 * sin(uT * .35 + a.y * 4.) * uSway;
+      float len = a.z * uR * uBreathe, r0 = uR * (.18 + a.y * .55);
+      float bend = .75 + .55 * sin(uT * b.x + a.w) * uSway;
+      vec2 d = vec2(cos(ang), sin(ang)), e = vec2(cos(ang + bend), sin(ang + bend));
+      vec2 p0 = uC + d * r0, pm = p0 + d * len * .55, p2 = pm + e * len * .5 + uLean * len;
+      vec2 dm = p2 - uM; float rr = uR * .5, f = uMk * exp(-dot(dm, dm) / (rr * rr));
+      vec2 push = normalize(dm + vec2(.001)) * f * len;
+      p2 += push; pm += push * .4;
+      float s = b.y, u = 1. - s;
+      vec2 p = u * u * p0 + 2. * u * s * pm + s * s * p2;
+      gl_Position = vec4(p / uRes * vec2(2., -2.) + vec2(-1., 1.), 0., 1.);
+      int k = int(b.z + .5);
+      vec3 c = k == 0 ? uCol[0] : k == 1 ? uCol[1] : k == 2 ? uCol[2] : uCol[3];
+      float al = (.62 - .08 * b.z) * (1. - .55 * s);
+      vCol = vec4(c * al, al);
+    }`));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, 'precision mediump float; varying vec4 vCol; void main(){ gl_FragColor = vCol; }'));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const la = gl.getAttribLocation(prog, 'a'), lb = gl.getAttribLocation(prog, 'b');
+  gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 4, gl.FLOAT, false, 28, 0);
+  gl.enableVertexAttribArray(lb); gl.vertexAttribPointer(lb, 3, gl.FLOAT, false, 28, 16);
+  for (const n of ['uM', 'uMk', 'uC', 'uRes', 'uLean', 'uR', 'uT', 'uSway', 'uBreathe', 'uCol']) U[n] = gl.getUniformLocation(prog, n);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0, 0, 0, 0);
+}
+function drawFur(t) {
+  const { x, y, R } = body;
+  const g = ctx.createRadialGradient(x, y, R * .1, x, y, R * 1.1);
+  g.addColorStop(0, C.a3); g.addColorStop(1, 'transparent');
+  ctx.globalAlpha = .55; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R * 1.1, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  if (!gl) return;
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform2f(U.uM, mouse.x, mouse.y); gl.uniform1f(U.uMk, mouse.k); gl.uniform2f(U.uC, x, y); gl.uniform2f(U.uRes, W, H); gl.uniform2f(U.uLean, body.lx, body.ly);
+  gl.uniform1f(U.uR, R); gl.uniform1f(U.uT, t); gl.uniform1f(U.uSway, reduced ? 0 : S.paused ? .35 : 1);
+  gl.uniform1f(U.uBreathe, 1 + .025 * Math.sin(t * 1.3)); gl.uniform3fv(U.uCol, C.rgb);
+  gl.drawArrays(gl.LINES, 0, N * SEG * 2);
+}
+function drawFace(t, now) {
+  const { x, y, R } = body, r = R * .27, m = mood(now), c = ctxT;
+  c.fillStyle = C.face; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+  c.lineWidth = 1.5; c.strokeStyle = C.a6; c.globalAlpha = .5; c.stroke(); c.globalAlpha = 1;
+  c.fillStyle = c.strokeStyle = C.ink; c.lineCap = 'round';
+  const open = body.blink > 0 ? Math.abs(body.blink - .5) * 2 : 1;
+  for (const sx of [-1, 1]) {
+    const cx = x + sx * r * .36 + body.ex * r * .22, cy = y - r * .05 + body.ey * r * .2;
+    c.beginPath();
+    if (m === 'sleep') { c.lineWidth = r * .08; c.arc(cx, cy - r * .06, r * .15, .15, Math.PI - .15); c.stroke(); }
+    else if (m === 'dizzy') {
+      c.lineWidth = r * .055;
+      for (let i = 0; i <= 40; i++) { const th = i / 40 * 3.2 * Math.PI, q = r * .021 * th, a = th + t * 7 * sx;
+        i ? c.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q) : c.moveTo(cx, cy); }
+      c.stroke();
+    }
+    else {
+      c.ellipse(cx, cy, r * .11, r * .24 * Math.max(.08, open), 0, 0, TAU); c.fill();
+    }
+  }
+  if (m === 'sleep') {
+    c.fillStyle = C.a6; c.textBaseline = 'middle';
+    for (let i = 0; i < 3; i++) { const ph = (t * .35 + i / 3) % 1; c.globalAlpha = Math.sin(ph * Math.PI) * .9;
+      c.font = `600 ${Math.round(11 + ph * 12)}px ui-sans-serif, system-ui, sans-serif`; c.fillText('z', x + R * .55 + ph * R * .35, y - R * .55 - ph * R * .5); }
+    c.globalAlpha = 1;
+  }
+}
+
+/* ---- tentacles ---- */
+const ease = p => 1 - Math.pow(1 - p, 3);
+const SPEED = +new URLSearchParams(location.search).get('speed') || 1.8;   /* 1 = the first version */
+const GROW = 620 / SPEED, HOLD = 750 / SPEED, BACK = 460 / SPEED;
+class Tent {
+  constructor(idle) { this.idle = idle; this.seed = rnd(100); this.side = Math.random() < .5 ? -1 : 1; this.p = 0; this.state = idle ? 'grow' : 'off'; this.t0 = 0; this.wa = rnd(TAU); }
+  go(ev, now) { this.ev = ev; this.state = 'grow'; this.t0 = now; this.p = 0; this.side = Math.random() < .5 ? -1 : 1; this.off = rnd(-.5, .5); }
+  target(t) {
+    if (this.cursor) return [this.cx, this.cy];
+    if (this.idle) {
+      const a = this.wa + .5 * Math.sin(t * .23 + this.seed), d = body.R * (1.45 + .3 * Math.sin(t * .37 + this.seed * 2));
+      return [body.x + Math.cos(a) * d, body.y + Math.sin(a) * d];
+    }
+    const el = typeof this.ev.el === 'function' ? this.ev.el() : this.ev.el;
+    if (!el) return [body.x, body.y];
+    const r = el.getBoundingClientRect();
+    if (this.fx === undefined || this.evRef !== this.ev) { this.evRef = this.ev; this.fx = this.ev.fx ?? rnd(.2, .8); this.fy = this.ev.fy ?? .5; }
+    this.elNow = el;
+    return [r.left + r.width * this.fx, r.top + r.height * this.fy];
+  }
+  step(now) {
+    if (this.cursor) return;
+    if (this.idle) { this.p = Math.min(1, this.p + .02); return; }
+    const dt = now - this.t0;
+    if (this.state === 'grow') {
+      this.p = reduced ? 1 : ease(Math.min(1, dt / GROW));
+      if (dt >= GROW || reduced) {
+        this.state = 'hold'; this.t0 = now; this.ev.apply();
+        this.panel = this.elNow && this.elNow.closest('.panel'); this.panel && this.panel.classList.add('touched');
+      }
+    } else if (this.state === 'hold') {
+      if (dt > HOLD) { this.state = 'back'; this.t0 = now; this.panel && this.panel.classList.remove('touched'); }
+    } else if (this.state === 'back') {
+      this.p = reduced ? 0 : 1 - Math.pow(Math.min(1, dt / BACK), 2);
+      if (dt >= BACK || reduced) { this.state = 'off'; this.p = 0; }
+    }
+  }
+  draw(t) {
+    if (this.state === 'off' || this.p <= .01) return;
+    const [tx, ty] = this.target(t), { x, y, R } = body;
+    let dx = tx - x, dy = ty - y; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+    const a0 = Math.atan2(dy, dx) + (this.off || 0) * this.side;
+    const sx = x + Math.cos(a0) * R * .5, sy = y + Math.sin(a0) * R * .5;
+    const px = -dy * this.side, py = dx * this.side, wob = reduced ? 0 : 1;
+    const k1 = d * (.28 + .09 * Math.sin(t * .9 + this.seed) * wob), k2 = d * (.24 + .08 * Math.sin(t * 1.1 + this.seed * 2) * wob);
+    const c1x = sx + Math.cos(a0) * d * .42 + px * k1, c1y = sy + Math.sin(a0) * d * .42 + py * k1 + d * .1;
+    const c2x = tx - dx * d * .18 - px * k2, c2y = ty - dy * d * .18 - py * k2 + d * .08;
+    const n = 34, pts = [], m = Math.max(2, Math.round(n * this.p));
+    for (let i = 0; i <= m; i++) {
+      const s = i / n, u = 1 - s;
+      pts.push([u * u * u * sx + 3 * u * u * s * c1x + 3 * u * s * s * c2x + s * s * s * tx,
+                u * u * u * sy + 3 * u * u * s * c1y + 3 * u * s * s * c2y + s * s * s * ty]);
+    }
+    const K = this.idle ? 6 : 9, Wd = R * (this.idle ? .13 : .2), cols = [C.a6, C.a5, C.a7];
+    ctx.lineWidth = 1.15; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = .85;
+    for (let k = 0; k < K; k++) {
+      ctx.beginPath();
+      for (let i = 0; i <= m; i++) {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(m, i + 1)];
+        let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+        const s = i / m, w = Wd * (1 - .88 * s) + 1;
+        const o = (k / (K - 1) - .5) * w + 1.6 * Math.sin(s * 9 + k * 1.7 + t * 2 * wob + this.seed) * (1 - s);
+        const X = pts[i][0] + nx * o, Y = pts[i][1] + ny * o;
+        i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y);
+      }
+      ctx.strokeStyle = cols[k % 3]; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const tip = pts[m], rr = this.idle ? 3 : 4.5;
+    const g = ctx.createRadialGradient(tip[0], tip[1], 0, tip[0], tip[1], rr * 3.5);
+    g.addColorStop(0, C.a4); g.addColorStop(1, 'transparent');
+    ctx.globalAlpha = .6; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tip[0], tip[1], rr * 3.5, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = C.a6; ctx.beginPath(); ctx.arc(tip[0], tip[1], rr, 0, TAU); ctx.fill();
+    this.tip = tip;
+  }
+  label() {
+    if (this.idle || this.state !== 'hold' || !this.tip) return;
+    ctxT.font = '500 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const txt = this.ev.label, w = ctxT.measureText(txt).width + 16, h = 20;
+    const lx = Math.max(6, Math.min(W - w - 6, this.tip[0] - w / 2)), ly = Math.max(6, this.tip[1] - h - 10);
+    ctxT.fillStyle = C.a6; ctxT.beginPath(); ctxT.roundRect(lx, ly, w, h, 10); ctxT.fill();
+    ctxT.fillStyle = 'white'; ctxT.textBaseline = 'middle'; ctxT.fillText(txt, lx + 8, ly + h / 2 + .5);
+  }
+}
+const tents = [new Tent(true), new Tent(true), new Tent(true), ...Array.from({ length: 8 }, () => new Tent(false))];
+let nextAt = 600, simT = 0, last = performance.now(), frames = 0;
+
+function loop(now) {
+  const dtm = Math.min(100, now - last); last = now; frames++;
+  if (!S.paused) simT += dtm;
+  const t = now / 1000;
+  place();
+  if (!S.paused && now > M.dizzy && simT > nextAt) {
+    const free = tents.find(x => !x.idle && !x.cursor && x.state === 'off');
+    if (free) { free.go(nextEvent(), now); S.minutes += .35; $('#clock').textContent = clock(); }
+    nextAt = simT + rnd(380, 900) / SPEED;
+  }
+  /* cursor: spring back home, puff, feeler */
+  const f = dtm / 16.7, mdx = mouse.x - body.x, mdy = mouse.y - body.y, md = Math.hypot(mdx, mdy) || 1;
+  const fresh = now - mouse.t < 2500;
+  if (mouse.drag) { body.ox = mouse.x - mouse.gx - body.hx; body.oy = mouse.y - mouse.gy - body.hy; body.vx = body.vy = 0; }
+  else { body.vx += (-.045 * body.ox - .16 * body.vx) * f; body.vy += (-.045 * body.oy - .16 * body.vy) * f; body.ox += body.vx * f; body.oy += body.vy * f; }
+  body.pv += (-.12 * body.puff - .14 * body.pv) * f; body.puff += body.pv * f;
+  mouse.k += ((fresh || mouse.drag ? 1 : 0) - mouse.k) * .08;
+  const md0 = mood(now);
+  const say = md0 === 'dizzy' ? 'Loom is dizzy · give it a second' : '';
+  if (say !== M.said) { const st = $('#status'); if (say) { M.keep = st.textContent; st.textContent = say; } else if (st.textContent === M.said) st.textContent = M.keep; M.said = say; }
+  document.body.style.cursor = mouse.drag ? 'grabbing' : md < body.R * .7 ? 'grab' : '';
+  let lx = 0, ly = 0, ex = 0, ey = 0, best = -1;
+  for (const k of tents) {
+    k.step(now);
+    if (!k.idle && k.state !== 'off' && k.ev) {
+      const [tx, ty] = k.target(t), d = Math.hypot(tx - body.x, ty - body.y) || 1;
+      lx += (tx - body.x) / d * k.p; ly += (ty - body.y) / d * k.p;
+      if (k.t0 > best && k.state !== 'back') { best = k.t0; ex = (tx - body.x) / d; ey = (ty - body.y) / d; }
+    }
+  }
+  body.lx += (lx * .05 - body.lx) * .06; body.ly += (ly * .05 - body.ly) * .06;
+  if (fresh || mouse.drag) { const q = Math.min(1, md / (body.R * .6)); ex = mdx / md * q; ey = mdy / md * q; }
+  body.ex += (ex - body.ex) * .12; body.ey += (ey - body.ey) * .12;
+  if (body.blink > 0) body.blink = Math.max(0, body.blink - dtm / 180); else if (Math.random() < .004) body.blink = 1;
+
+  for (const c of [ctx, ctxT]) { c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W, H); }
+  for (const k of tents) k.draw(t);
+  drawFur(t); drawFace(t, now);
+  for (const k of tents) k.label();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ---- cursor ---- */
+addEventListener('pointermove', e => {
+  const now = performance.now(), d = Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y);
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = now;
+  if (d > 400) return;
+  if (mouse.drag) {
+    M.shake.push([now, d]); while (now - M.shake[0][0] > 900) M.shake.shift();
+    if (M.shake.reduce((a, q) => a + q[1], 0) > 2200) M.dizzy = now + 3500;
+  }
+});
+addEventListener('pointerdown', e => {
+  const now = performance.now();
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.t = now;
+  if (e.target.closest('button')) return;
+  if (Math.hypot(e.clientX - body.x, e.clientY - body.y) < body.R * .7) {
+    e.preventDefault(); mouse.drag = true; M.shake = []; mouse.gx = e.clientX - body.x; mouse.gy = e.clientY - body.y; body.pv += .05; return;
+  }
+  if (now < M.dizzy || S.paused) return;
+  const panel = e.target.closest('.panel, .head'), x = e.clientX, y = e.clientY;
+  const free = tents.find(k => !k.idle && !k.cursor && k.state === 'off');
+  if (panel && free) free.go({ el: { getBoundingClientRect: () => ({ left: x, top: y, width: 0, height: 0 }), closest: () => panel.classList.contains('panel') ? panel : null },
+    label: 'poke', fx: 0, fy: 0, apply() {} }, now);
+});
+addEventListener('pointerup', () => { if (mouse.drag) { mouse.drag = false; body.pv -= .03; } });
+addEventListener('pointercancel', () => { mouse.drag = false; });
+document.addEventListener('pointerleave', () => { mouse.t = -1e9; });
+
+/* ---- controls ---- */
+$('#pause').onclick = e => {
+  S.paused = !S.paused; e.currentTarget.setAttribute('aria-pressed', S.paused); e.currentTarget.textContent = S.paused ? 'Resume' : 'Pause';
+  if (S.paused) $('#status').textContent = 'Paused';
+};
+const root = document.documentElement;
+const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+const syncTheme = () => { $('#theme').textContent = isDark() ? 'Light' : 'Dark'; readColors(); };
+$('#theme').onclick = () => { root.dataset.theme = isDark() ? 'light' : 'dark'; syncTheme(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme); syncTheme();
+window.__loom = { S, tents, body, mouse, M, get frames() { return frames; } };
+</script>
+</body>
+</html>
