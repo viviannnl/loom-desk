@@ -150,7 +150,7 @@ Settings, as environment variables: `PORT` (default 8421), `LOOM_ROOT`
 | `tokens.css` | Colour, spacing and type values both pages use |
 | `watch.mjs` | Reads the session records; shared by the helper and the pet |
 | `pet/` | The desktop pet: Electron shell, Swift window helper, tab locator |
-| `docs/prompts/` | Three prompts (in Chinese) for rebuilding the skill hunt from nothing |
+| `docs/prompts/` | Three short prompts (in Chinese) for rebuilding the skill hunt from nothing |
 
 ## Licence
 
