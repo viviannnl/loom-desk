@@ -7,10 +7,22 @@
 <link rel="stylesheet" href="tokens.css">
 <style>
   :root {
-    --accent-h: 320;
+    --accent-h: 355;
+    /* Sakura: pale cherry-blossom pink, same values as the desktop pet; 700 stays dark enough for text */
+    --accent-50:  oklch(0.975 0.012 355);
+    --accent-100: oklch(0.955 0.022 355);
+    --accent-200: oklch(0.93 0.040 355);
+    --accent-300: oklch(0.92 0.040 355);
+    --accent-400: oklch(0.88 0.055 355);
+    --accent-500: oklch(0.84 0.070 355);
+    --accent-600: oklch(0.78 0.085 355);
+    --accent-700: oklch(0.50 0.120 355);
     --n-h: 70;
-    --border-focus: var(--accent-600);
+    --border-focus: var(--accent-700);
+    --chart: oklch(0.62 0.120 355);     /* the pale accent is too faint for a 2 px line on white */
   }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --border-focus: var(--accent-400); --chart: var(--accent); } }
+  :root[data-theme="dark"] { --border-focus: var(--accent-400); --chart: var(--accent); }
   html, body { height: 100%; }
   body {
     background: var(--surface-sunken);
@@ -133,7 +145,7 @@
   /* ---- chart ---- */
   .chart { position: relative; flex: 1; min-height: 6rem; margin-right: var(--sp-7); }
   .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .chart polyline { fill: none; stroke: var(--chart); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
   .chart line { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .dot {
     position: absolute; left: 100%; width: var(--sp-2); height: var(--sp-2); margin: calc(var(--sp-1) * -1);
@@ -537,7 +549,7 @@ class Tent {
     ctxT.font = '500 11px ui-monospace, SFMono-Regular, Menlo, monospace';
     const txt = this.ev.label, w = ctxT.measureText(txt).width + 16, h = 20;
     const lx = Math.max(6, Math.min(W - w - 6, this.tip[0] - w / 2)), ly = Math.max(6, this.tip[1] - h - 10);
-    ctxT.fillStyle = C.a6; ctxT.beginPath(); ctxT.roundRect(lx, ly, w, h, 10); ctxT.fill();
+    ctxT.fillStyle = C.a7; ctxT.beginPath(); ctxT.roundRect(lx, ly, w, h, 10); ctxT.fill();
     ctxT.fillStyle = 'white'; ctxT.textBaseline = 'middle'; ctxT.fillText(txt, lx + 8, ly + h / 2 + .5);
   }
 }

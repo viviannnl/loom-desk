@@ -7,12 +7,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startWatch } from './watch.mjs';
+import { hunt } from './hunt.mjs';
+import { install, installed, plan } from './install.mjs';
 
 const PORT = +process.env.PORT || 8421;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/sim.html': 'sim.html', '/tokens.css': 'tokens.css' };
+const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/sim.html': 'sim.html', '/hunt.html': 'hunt.html', '/tokens.css': 'tokens.css' };
 const TYPES = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8' };
 
+const SELF = [`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`];
+const SCRIPT = /\.(py|sh|bash|zsh|js|mjs|cjs|ts|rb|pl|ps1|bat|cmd|exe|command)$/i;
 const clients = new Set();
 const send = (type, data) => { const m = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`; for (const c of clients) c.write(m); };
 
@@ -29,6 +33,29 @@ http.createServer((req, res) => {
   } else if (url === '/api/stream') {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.write(': hello\n\n'); clients.add(res); req.on('close', () => clients.delete(res));
+  } else if (url === '/api/installed') {
+    installed().then(list => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(list)); });
+  } else if (url === '/api/plan' || url === '/api/install') {
+    // Writes only happen for a JSON POST sent by this page itself, never for a request another site started.
+    const origin = req.headers.origin || '';
+    if (req.method !== 'POST' || !SELF.includes(origin) || !/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(403).end('not allowed'); return; }
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
+    req.on('end', async () => {
+      const reply = (code, data) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(data)); };
+      try {
+        const { full, dir, id } = JSON.parse(body);
+        if (url === '/api/plan') { const p = await plan({ full, dir, id }); reply(200, { ...p, dest: undefined, files: p.files.length, scripts: p.files.filter(f => SCRIPT.test(f.rel)).length }); }
+        else reply(200, await install({ full, dir, id }));
+      } catch (e) { reply(e.expected ? 409 : 502, { why: e.expected ? e.message : 'GitHub could not be read: ' + e.message }); }
+    });
+  } else if (url === '/api/hunt') {        // one skill hunt per request, streamed as it goes
+    const q = new URL(req.url, 'http://localhost').searchParams.get('q') || '';
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    let open = true; req.on('close', () => { open = false; });
+    const say = (type, data) => { if (open) res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); };
+    hunt(q, (type, data) => say(type === 'error' ? 'fail' : type, data))
+      .catch(e => say('fail', { why: e.message })).finally(() => { if (open) res.end(); });
   } else if (STATIC[url]) {
     fs.readFile(path.join(HERE, STATIC[url]), (err, data) => {
       if (err) { res.writeHead(404).end('not found'); return; }
